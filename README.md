@@ -71,7 +71,7 @@ WebVM ne nécessite aucun serveur d'application : tout s'exécute côté client.
 - **Deux profils** (un seul actif à la fois) :
   - `Alpine graphique (Xorg + i3)` — `wss://disks.webvm.io/alpine_20251007.ext2`, `/sbin/init` : fenêtres X11 réelles + terminal ;
   - `Debian terminal (plus léger)` — `wss://disks.webvm.io/debian_bookworm_10122026.ext2`, `/bin/bash --login` : repli si le Core 2 Duo peine avec Xorg.
-- **Terminal Linux** interactif (xterm.js ↔ VT1) et **fenêtre graphique** (canvas ↔ VT7), bascule par onglets ou par l'activation VT7 du noyau.
+- **Terminal Linux** interactif (xterm.js ↔ VT1) et **fenêtre graphique** (canvas ↔ VT7), bascule par onglets ou par l'activation VT7 du noyau, avec recalcul de la largeur du terminal lorsqu'il devient visible pour éviter que la barre de défilement ne masque les derniers caractères.
 - **Commandes de test réelles** envoyées au shell : `uname -a`, `ls -la /home/user`, `xterm &`, `pcmanfm &` (détection automatique de `DISPLAY`).
 - **Import de fichiers** réel (sélection ou glisser-déposer) vers `/home/user` dans la VM.
 - **Journal d'erreurs et de résultats** : phases de démarrage, erreurs moteur, résultats de transfert.
@@ -110,9 +110,9 @@ WebVM ne nécessite aucun serveur d'application : tout s'exécute côté client.
 À exécuter **sur le Dell OptiPlex 780**, dans Edge, et à relever pour décider de la suite :
 
 1. **Isolation** : `F12` → Console → taper `window.crossOriginIsolated` → doit renvoyer `true`.
-2. **Démarrage** : cliquer « Démarrer Linux ». Le journal doit afficher « Chargement du moteur… », « Ouverture de l'image disque… », « Initialisation du noyau Linux… », puis « Premier processus Linux exécuté » (confirmation réelle renvoyée par CheerpX). Mesurer le temps écoulé jusqu'au prompt dans le terminal (attendre quelques minutes sur HDD).
-3. **Terminal** : taper `uname -a` puis `id` dans le terminal. Doit afficher un noyau Linux CheerpX et l'identité de l'utilisateur (`uid=0(root)` sur Alpine).
-4. **Application graphique réelle** : à l'apparition de l'onglet « Fenêtre graphique » (ou en cliquant dessus), cliquer sur le bouton **« xterm (fenêtre X11) »** ou **« pcmanfm (fichiers) »**. Une véritable fenêtre X11 doit apparaître dans le canvas ; tester clic, menu et saisie.
+2. **Démarrage** : cliquer « Démarrer Linux ». Le journal affiche « Chargement du moteur… », « Ouverture de l'image disque… », « Initialisation du noyau Linux… », puis « Moteur Linux initialisé, système lancé » et « Premier processus Linux exécuté ». Le badge passe alors à **actif** (sans attendre la fin de `/sbin/init`, qui tourne en continu). Les avertissements OpenRC `Function not implemented` (montage `/proc`, `/run`, `/dev/kms`, `/tmp`) sont normaux dans CheerpX et non bloquants. Mesurer le temps jusqu'au prompt `login:`.
+3. **Terminal** : identifiants de l'image Alpine officielle : **`user` / `password`** (ou **`root` / `password`**). Après connexion, taper `uname -a` puis `id`.
+4. **Application graphique réelle** : le gestionnaire d'affichage LightDM (autologin `user`, session `i3`) active VT7 dès que Xorg est prêt ; l'interface bascule alors automatiquement sur l'onglet « Fenêtre graphique ». Si le prompt `login:` reste affiché, se connecter en `user` puis lancer `startx` (ou utiliser l'onglet « Fenêtre graphique » une fois X11 actif). Ensuite, cliquer sur **« xterm (fenêtre X11) »** ou **« pcmanfm (fichiers) »** : une véritable fenêtre X11 doit apparaître ; tester clic, menu et saisie.
 5. **Ressources** : relever « Mémoire JS (Edge) », « Cache disque (Edge) » et le gestionnaire des tâches Windows (processus `msedge.exe`).
 6. **Arrêt** : cliquer « Arrêter ». La page se recharge en état « arrêté », le journal confirme la libération de la mémoire ; vérifier dans le gestionnaire des tâches Windows que la consommation retombe.
 7. **Repli** : si le profil graphique est trop lent, sélectionner « Debian terminal (plus léger) » après l'arrêt et refaire les étapes 2, 3, 5 et 6.

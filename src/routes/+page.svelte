@@ -1,5 +1,5 @@
 <script>
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, tick } from 'svelte';
 	import { PROFILES, DEFAULT_PROFILE } from '$lib/lab/profiles.js';
 	import { createVM } from '$lib/lab/vm.js';
 	import { formatBytes, formatDuration } from '$lib/lab/format.js';
@@ -98,7 +98,12 @@
 			// Le canvas a maintenant des dimensions réelles.
 			requestAnimationFrame(() => vm && vm.setScreenSize());
 		}
-		if (view === 'terminal' && term) term.focus();
+		if (view === 'terminal' && term) {
+			// Recalcule le nombre de colonnes une fois le terminal visible :
+			// sinon la barre de défilement masque les derniers caractères ([ ok ]).
+			requestAnimationFrame(() => fitAddon && fitAddon.fit());
+			term.focus();
+		}
 	}
 
 	function changeProfile() {
@@ -115,6 +120,8 @@
 		bootError = '';
 		status = 'démarrage';
 		activeView = 'terminal';
+		await tick();
+		if (fitAddon) fitAddon.fit();
 		vm = createVM({
 			profile,
 			term,
@@ -125,6 +132,9 @@
 					bootError = text;
 					status = 'erreur';
 				}
+			},
+			onReady: () => {
+				term.focus();
 			},
 			onActivateConsole: (vt) => {
 				if (vt === 7 && profile.needsDisplay) {
@@ -143,6 +153,7 @@
 			status = 'actif';
 			statsTimer = setInterval(refreshStats, 2000);
 			refreshStats();
+			requestAnimationFrame(() => fitAddon && fitAddon.fit());
 			term.focus();
 		} catch (e) {
 			status = 'erreur';
@@ -277,9 +288,9 @@
 					</button>
 				</div>
 				<div class="stage-hint">
-					{#if status === 'démarrage'}Démarrage en cours — sur disque mécanique, la première initiation peut prendre plusieurs minutes…{/if}
+					{#if status === 'démarrage'}Initialisation de Linux (image diffusée par blocs)…{/if}
 					{#if status === 'actif' && activeView === 'graphique'}Cliquez dans la fenêtre pour interagir (clics, menus, saisie).{/if}
-					{#if status === 'actif' && activeView === 'terminal' && profile.needsDisplay}Alt+Tab (ou Alt+Échap) bascule entre X11 et la console.{/if}
+					{#if status === 'actif' && activeView === 'terminal' && profile.needsDisplay}Alpine : user / password (root / password) · Alt+Tab : console ↔ bureau i3{/if}
 				</div>
 			</div>
 

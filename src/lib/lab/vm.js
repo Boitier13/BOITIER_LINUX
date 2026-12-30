@@ -16,9 +16,10 @@ export function checkIsolation() {
 	}
 }
 
-export function createVM({ profile, term, canvas, onEvent, onActivateConsole, loadCheerpX = () => import('@leaningtech/cheerpx') }) {
+export function createVM({ profile, term, canvas, onEvent, onReady, onActivateConsole, loadCheerpX = () => import('@leaningtech/cheerpx') }) {
 	let CheerpXModule = null;
 	let cx = null;
+	let activateFunc = null;
 	let cxReadFunc = null;
 	let blockCache = null;
 	let dataDevice = null;
@@ -96,12 +97,16 @@ export function createVM({ profile, term, canvas, onEvent, onActivateConsole, lo
 
 	function handleActivateConsole(vt) {
 		if (onActivateConsole) onActivateConsole(vt);
+		// Selon la documentation CheerpX, la fonction renvoyée par setActivateConsole
+		// doit être appelée pour terminer la commutation de terminal virtuel (VT7).
+		if (activateFunc) activateFunc(vt);
 	}
 
 	function handleProcessCreated() {
 		processCount++;
 		if (processCount === 1) {
 			emit('ok', 'Premier processus Linux exécuté : l’environnement est actif.');
+			if (onReady) onReady();
 		}
 	}
 
@@ -171,29 +176,37 @@ export function createVM({ profile, term, canvas, onEvent, onActivateConsole, lo
 			cx.registerCallback('processCreated', handleProcessCreated);
 			cxReadFunc = cx.setCustomConsole(writeData, term.cols, term.rows);
 			term.onData(readData);
-			cx.setActivateConsole(handleActivateConsole);
+			activateFunc = cx.setActivateConsole(handleActivateConsole);
 			if (canvas) setScreenSize(canvas);
 
-			emit('info', 'Moteur Linux initialisé, lancement du système…');
+			emit('ok', 'Moteur Linux initialisé, système lancé.');
 			if (profile.needsDisplay) {
-				emit('info', 'Affichage KMS configuré (Xorg / i3). Ouvrez le terminal Linux pour lancer une application.');
+				emit('info', 'Affichage KMS configuré (Xorg / i3). Le bureau apparaît dès que X11 active VT7.');
 			}
 
-			// Boucle de relance du shell, comme dans WebVM.svelte.
-			let relaunches = 0;
-			while (!stopping) {
-				const res = await cx.run(profile.cmd, profile.args, profile.opts);
-				if (profile.cmd !== '/bin/bash') {
-					emit('error', `Le processus ${profile.cmd} s est terminé avec le code ${res.status}.`);
-					break;
+			// cx.run() ne se résout qu'à la sortie du processus : ne pas l'attendre ici,
+			// sinon l'interface resterait indéfiniment en « démarrage ».
+			void (async () => {
+				let relaunches = 0;
+				while (!stopping) {
+					try {
+						const res = await cx.run(profile.cmd, profile.args, profile.opts);
+						if (profile.cmd !== '/bin/bash') {
+							if (!stopping) emit('error', `Le processus ${profile.cmd} s est terminé avec le code ${res.status}.`);
+							break;
+						}
+						if (++relaunches > 3) {
+							emit('error', 'Le shell s est arrêté plusieurs fois de suite.');
+							break;
+						}
+						emit('info', 'Nouveau shell lancé…');
+						await new Promise((r) => setTimeout(r, 500));
+					} catch (e) {
+						if (!stopping) emit('error', `Exécution interrompue : ${e && e.message ? e.message : String(e)}`);
+						break;
+					}
 				}
-				if (++relaunches > 3) {
-					emit('error', 'Le shell s est arrêté plusieurs fois de suite.');
-					break;
-				}
-				emit('info', 'Nouveau shell lancé…');
-				await new Promise((r) => setTimeout(r, 500));
-			}
+			})();
 		} catch (e) {
 			emit('error', `Échec du démarrage : ${e && e.message ? e.message : String(e)}`);
 			throw e;
@@ -208,6 +221,7 @@ export function createVM({ profile, term, canvas, onEvent, onActivateConsole, lo
 			cpuTimer = 0;
 		}
 		cxReadFunc = null;
+		activateFunc = null;
 		try {
 			if (cx && typeof cx.delete === 'function') cx.delete();
 		} catch (e) {

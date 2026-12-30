@@ -17,7 +17,10 @@ function makeFakeCheerpX(state) {
 					state.console = { write, cols, rows };
 					return (code) => state.input.push(code);
 				},
-				setActivateConsole(cb) { state.activate = cb; },
+				setActivateConsole(cb) {
+					state.activate = cb;
+					return (idx) => { state.activatedVt = idx; };
+				},
 				setKmsCanvas(canvas, w, h) { state.kms = { canvas, w, h }; },
 				run(cmd, args, opts) {
 					state.runs.push({ cmd, args, opts });
@@ -58,6 +61,7 @@ test('câblage complet : montages, console, KMS, commandes, import, arrêt', asy
 		runs: [], input: [], dataFiles: new Map(), deleted: false, resolveInit: null
 	};
 	const events = [];
+	let readyCount = 0;
 	const handlers = {};
 	const term = {
 		cols: 80, rows: 24,
@@ -72,14 +76,13 @@ test('câblage complet : montages, console, KMS, commandes, import, arrêt', asy
 		profile: PROFILES.graphique,
 		term, canvas,
 		onEvent: (e) => events.push(e),
+		onReady: () => { readyCount++; },
 		loadCheerpX: async () => makeFakeCheerpX(state)
 	});
 
-	const started = vm.start();
-	// Attend que la boucle de démarrage atteigne cx.run('/sbin/init')
-	for (let i = 0; i < 50 && state.runs.length === 0; i++) {
-		await new Promise((r) => setTimeout(r, 10));
-	}
+	await vm.start();
+	// Le démarrage doit être non bloquant : cx.run() est lancé sans attendre sa fin
+	assert.equal(state.runs[0].cmd, '/sbin/init');
 	assert.equal(state.deviceUrl, PROFILES.graphique.diskImageUrl);
 	assert.deepEqual(state.createOpts.mounts.map((m) => m.path),
 		['/', '/web', '/data', '/dev', '/dev/pts', '/proc', '/sys']);
@@ -88,9 +91,13 @@ test('câblage complet : montages, console, KMS, commandes, import, arrêt', asy
 	assert.equal(state.kms.w, 1152);
 	assert.equal(state.kms.h, 768);
 	// Le premier processus réel confirme le démarrage
-	assert.ok(!events.some((e) => e.level === 'ok'));
+	assert.ok(!events.some((e) => /processus Linux exécuté/i.test(e.text)));
 	state.linux.callbacks.processCreated();
+	assert.equal(readyCount, 1);
 	assert.ok(events.some((e) => e.level === 'ok' && /processus Linux exécuté/i.test(e.text)));
+	// Activation VT7 : confirmation renvoyée à CheerpX
+	state.activate(7);
+	assert.equal(state.activatedVt, 7);
 
 	// VT1 -> terminal, VT7 ignoré par la console texte
 	state.console.write(new TextEncoder().encode('A'), 1);
@@ -118,5 +125,4 @@ test('câblage complet : montages, console, KMS, commandes, import, arrêt', asy
 	state.createOpts && vm.stop();
 	assert.equal(state.deleted, true);
 	assert.equal(state.terminalDisposed, true);
-	await started;
 });

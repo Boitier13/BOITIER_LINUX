@@ -2,7 +2,7 @@
 	import { onMount, onDestroy, tick } from 'svelte';
 	import { PROFILES, DEFAULT_PROFILE } from '$lib/lab/profiles.js';
 	import { createVM } from '$lib/lab/vm.js';
-	import { formatBytes, formatDuration } from '$lib/lab/format.js';
+	import { formatBytes, formatDuration, fitColumns } from '$lib/lab/format.js';
 	import '@xterm/xterm/css/xterm.css';
 
 	let profileId = DEFAULT_PROFILE;
@@ -45,6 +45,23 @@
 		vm.storageEstimate().then((s) => { storage = s; });
 	}
 
+	// FitAddon mesure la largeur de la barre de défilement une seule fois, parfois avant
+	// qu'elle n'apparaisse : les derniers caractères ([ ok ]) passaient alors sous la barre.
+	// On corrige empiriquement en comparant la largeur réellement rendue à la zone visible.
+	function fitTerminal() {
+		if (!term || !fitAddon) return;
+		fitAddon.fit();
+		const vp = consoleEl && consoleEl.querySelector('.xterm-viewport');
+		const screen = consoleEl && consoleEl.querySelector('.xterm-screen');
+		if (!vp || !screen || !term.cols) return;
+		const cols = fitColumns({
+			screenWidth: screen.offsetWidth,
+			viewportWidth: vp.clientWidth,
+			cols: term.cols
+		});
+		if (cols !== term.cols) term.resize(cols, term.rows);
+	}
+
 	async function initTerminal() {
 		const { Terminal } = await import('@xterm/xterm');
 		const { FitAddon } = await import('@xterm/addon-fit');
@@ -60,7 +77,7 @@
 		fitAddon = new FitAddon();
 		term.loadAddon(fitAddon);
 		term.open(consoleEl);
-		fitAddon.fit();
+		fitTerminal();
 		term.focus();
 	}
 
@@ -80,7 +97,7 @@
 		await initTerminal();
 		termReady = true;
 		resizeObserver = new ResizeObserver(() => {
-			if (fitAddon) fitAddon.fit();
+			fitTerminal();
 			if (vm) vm.setScreenSize();
 		});
 		resizeObserver.observe(stageEl);
@@ -101,7 +118,7 @@
 		if (view === 'terminal' && term) {
 			// Recalcule le nombre de colonnes une fois le terminal visible :
 			// sinon la barre de défilement masque les derniers caractères ([ ok ]).
-			requestAnimationFrame(() => fitAddon && fitAddon.fit());
+			requestAnimationFrame(fitTerminal);
 			term.focus();
 		}
 	}
@@ -121,7 +138,7 @@
 		status = 'démarrage';
 		activeView = 'terminal';
 		await tick();
-		if (fitAddon) fitAddon.fit();
+		fitTerminal();
 		vm = createVM({
 			profile,
 			term,
@@ -153,7 +170,7 @@
 			status = 'actif';
 			statsTimer = setInterval(refreshStats, 2000);
 			refreshStats();
-			requestAnimationFrame(() => fitAddon && fitAddon.fit());
+			requestAnimationFrame(fitTerminal);
 			term.focus();
 		} catch (e) {
 			status = 'erreur';
@@ -465,8 +482,17 @@
 	.stage-hint { color: #78879c; font-size: 11px; text-align: right; }
 	.stage-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 	.display { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: none; background: #000; }
-	.console { position: absolute; inset: 0; z-index: 2; padding: 8px; background: #101419; }
+	.console { position: absolute; inset: 0; z-index: 2; padding: 8px; background: #101419; overflow: hidden; }
 	.console.hidden { visibility: hidden; pointer-events: none; }
+	/* Barre de défilement xterm assortie au thème : plus de bande blanche à droite. */
+	.console :global(.xterm-viewport) { scrollbar-width: thin; scrollbar-color: #3a4757 #101419; }
+	.console :global(.xterm-viewport)::-webkit-scrollbar { width: 10px; }
+	.console :global(.xterm-viewport)::-webkit-scrollbar-track { background: #101419; }
+	.console :global(.xterm-viewport)::-webkit-scrollbar-thumb {
+		background: #3a4757;
+		border-radius: 5px;
+		border: 2px solid #101419;
+	}
 	.overlay {
 		position: absolute;
 		z-index: 3;

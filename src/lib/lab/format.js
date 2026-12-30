@@ -24,3 +24,15 @@ export function safeFileName(name) {
 	if (clean === '' || /^\.+$/.test(clean)) return 'fichier';
 	return clean;
 }
+
+// FitAddon ne déduit pas toujours la largeur de la barre de défilement (mesure faite
+// avant son apparition) : les derniers caractères passaient sous la barre.
+// Calcule le nombre de colonnes réellement visibles à partir de la largeur rendue.
+export function fitColumns({ screenWidth, viewportWidth, cols, minCols = 20 }) {
+	if (!cols || !screenWidth || !viewportWidth) return cols;
+	const overflow = screenWidth - viewportWidth;
+	if (overflow <= 0) return cols;
+	const cellWidth = screenWidth / cols;
+	if (!cellWidth) return cols;
+	return Math.max(minCols, cols - Math.ceil(overflow / cellWidth));
+}

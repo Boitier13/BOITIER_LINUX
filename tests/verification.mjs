@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { createServer } from '../server.mjs';
 import { PROFILES } from '../src/lib/lab/profiles.js';
-import { safeFileName, formatBytes } from '../src/lib/lab/format.js';
+import { safeFileName, formatBytes, fitColumns } from '../src/lib/lab/format.js';
 
 const server = createServer();
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -61,6 +61,16 @@ test('premier démarrage non bloqué et erreurs CheerpX journalisées', async ()
 	assert.doesNotMatch(start, /if \(!vm \|\|/);
 	assert.match(start, /log\(level, text\)/);
 	assert.match(start, /log\('error', `Démarrage interrompu/);
+});
+
+test('colonnes du terminal recadrées hors de la barre de défilement', () => {
+	// 2 colonnes de 8 px masquées par la barre de défilement (cas observé dans Edge)
+	assert.equal(fitColumns({ screenWidth: 1080, viewportWidth: 1064, cols: 135 }), 133);
+	// Aucun débordement : dimensions inchangées
+	assert.equal(fitColumns({ screenWidth: 1000, viewportWidth: 1000, cols: 125 }), 125);
+	// Garde-fou : jamais moins de 20 colonnes
+	assert.equal(fitColumns({ screenWidth: 5000, viewportWidth: 100, cols: 60 }), 20);
+	assert.equal(fitColumns({ screenWidth: 0, viewportWidth: 0, cols: 80 }), 80);
 });
 
 test('nom de fichier sûr pour l’import et formatage', () => {

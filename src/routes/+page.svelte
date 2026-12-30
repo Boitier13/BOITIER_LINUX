@@ -10,6 +10,7 @@
 	let activeView = 'graphique';
 	let vm = null;
 	let term = null;
+	let termReady = false;
 	let fitAddon = null;
 	let stageEl;
 	let consoleEl;
@@ -77,6 +78,7 @@
 		}
 
 		await initTerminal();
+		termReady = true;
 		resizeObserver = new ResizeObserver(() => {
 			if (fitAddon) fitAddon.fit();
 			if (vm) vm.setScreenSize();
@@ -107,7 +109,9 @@
 	}
 
 	async function start() {
-		if (!vm || status === 'démarrage' || status === 'actif') return;
+		// vm est null au premier démarrage : on bloque seulement si une VM existe déjà,
+		// si le démarrage est en cours, ou si le terminal n'est pas encore initialisé.
+		if (vm || !termReady || status === 'démarrage' || status === 'actif') return;
 		bootError = '';
 		status = 'démarrage';
 		activeView = 'terminal';
@@ -173,12 +177,14 @@
 		}
 		if (!confirm('Effacer les modifications enregistrées dans le cache disque de ce profil ?')) return;
 		try {
-			if (!vm) {
+			// Ne pas affecter vm : une VM non démarrée bloquerait sinon le premier lancement.
+			let helper = vm;
+			if (!helper) {
 				const { createVM: makeVM } = await import('$lib/lab/vm.js');
-				vm = makeVM({ profile, term, canvas: canvasEl, onEvent: ({ level, text }) => log(level, text) });
+				helper = makeVM({ profile, term, canvas: canvasEl, onEvent: ({ level, text }) => log(level, text) });
 			}
-			await vm.resetDisk();
-			storage = await vm.storageEstimate();
+			await helper.resetDisk();
+			storage = await helper.storageEstimate();
 		} catch (e) {
 			log('error', `Effacement du cache impossible : ${String(e)}`);
 		}
@@ -248,7 +254,7 @@
 				</select>
 			</label>
 			<span class="badge badge-{status}">{status}</span>
-			<button class="btn btn-primary" on:click={start} disabled={status === 'actif' || status === 'démarrage'}>
+			<button class="btn btn-primary" on:click={start} disabled={!termReady || status === 'actif' || status === 'démarrage'}>
 				Démarrer Linux
 			</button>
 			<button class="btn btn-danger" on:click={stop} disabled={status === 'arrêté'}>
@@ -288,7 +294,7 @@
 						<h2>{status === 'erreur' ? 'Échec du démarrage' : 'Environnement arrêté'}</h2>
 						<p>{bootError || 'Aucun processus Linux n’est en cours : la mémoire et le processeur ne sont pas sollicités.'}</p>
 						{#if status === 'arrêté'}
-							<button class="btn btn-primary" on:click={start}>Démarrer Linux</button>
+							<button class="btn btn-primary" on:click={start} disabled={!termReady}>Démarrer Linux</button>
 						{/if}
 					</div>
 				{/if}

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { createServer } from '../server.mjs';
 import { PROFILES } from '../src/lib/lab/profiles.js';
 import { safeFileName, formatBytes } from '../src/lib/lab/format.js';
@@ -51,6 +52,15 @@ test('profils WebVM conformes aux configurations officielles', () => {
 	for (const p of Object.values(PROFILES)) {
 		assert.match(p.diskImageUrl, /^wss:\/\/disks\.webvm\.io\/.+\.ext2$/);
 	}
+});
+
+test('premier démarrage non bloqué et erreurs CheerpX journalisées', async () => {
+	const src = await fs.readFile(new URL('../src/routes/+page.svelte', import.meta.url), 'utf8');
+	const start = src.slice(src.indexOf('async function start()'), src.indexOf('function stop()'));
+	assert.match(start, /if \(vm \|\| !termReady \|\| status === 'démarrage' \|\| status === 'actif'\) return;/);
+	assert.doesNotMatch(start, /if \(!vm \|\|/);
+	assert.match(start, /log\(level, text\)/);
+	assert.match(start, /log\('error', `Démarrage interrompu/);
 });
 
 test('nom de fichier sûr pour l’import et formatage', () => {

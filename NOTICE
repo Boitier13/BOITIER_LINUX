@@ -1,0 +1,14 @@
+Boitier Linux Test Lab
+An adaptation of WebVM (https://github.com/leaningtech/webvm)
+
+Copyright 2026 Leaning Technologies Ltd (WebVM / CheerpX)
+
+This product includes software developed by Leaning Technologies:
+- WebVM, licensed under the Apache License, Version 2.0 (see LICENSE.txt).
+- CheerpX runtime, loaded on demand from cxrtnc.leaningtech.com and licensed
+  under the CheerpX Community License (see node_modules/@leaningtech/cheerpx/LICENSE.txt
+  and https://cheerpx.io/docs/licensing). Self-hosting the CheerpX runtime
+  requires a commercial license from Leaning Technologies.
+- xterm.js, licensed under the MIT License.
+
+French UI, local server and laboratory controller: modifications of this repository.

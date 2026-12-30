@@ -2,9 +2,13 @@
 	"name": "webvm",
 	"version": "2.0.0",
 	"private": true,
+	"engines": {
+		"node": ">=18.13"
+	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build"
+		"build": "vite build",
+		"test": "node --test tests/*.mjs"
 	},
 	"devDependencies": {
 		"@anthropic-ai/sdk": "^1.18.0",

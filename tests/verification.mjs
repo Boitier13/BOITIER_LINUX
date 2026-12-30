@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from '../server.mjs';
+import { PROFILES } from '../src/lib/lab/profiles.js';
+import { safeFileName, formatBytes } from '../src/lib/lab/format.js';
+
+const server = createServer();
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+test.after(() => server.close());
+
+test('en-têtes d’isolation multi-origines présents sur la page', async () => {
+	const res = await fetch(base + '/');
+	assert.equal(res.status, 200);
+	assert.equal(res.headers.get('cross-origin-opener-policy'), 'same-origin');
+	assert.equal(res.headers.get('cross-origin-embedder-policy'), 'require-corp');
+	assert.equal(res.headers.get('cross-origin-resource-policy'), 'cross-origin');
+	assert.match(res.headers.get('content-type'), /text\/html/);
+	const html = await res.text();
+	assert.match(html, /BOITIER LINUX TEST LAB/);
+	assert.match(html, /<html lang="fr">/);
+	// Aucune dépendance externe inutile (polices, télémétrie)
+	assert.doesNotMatch(html, /fonts\.googleapis|plausible|anthropic/i);
+});
+
+test('fichiers statiques servis avec les bons types', async () => {
+	for (const [p, expected] of [
+		['/serviceWorker.js', /text\/javascript/],
+		['/tower.ico', /image\/x-icon/]
+	]) {
+		const res = await fetch(base + p);
+		assert.equal(res.status, 200, p);
+		assert.match(res.headers.get('content-type'), expected, p);
+		assert.equal(res.headers.get('cross-origin-embedder-policy'), 'require-corp');
+	}
+});
+
+test('accès hors du répertoire build refusé', async () => {
+	const res = await fetch(base + '/../package.json');
+	assert.ok(res.status === 403 || res.status === 404);
+});
+
+test('profils WebVM conformes aux configurations officielles', () => {
+	assert.equal(PROFILES.graphique.diskImageType, 'cloud');
+	assert.equal(PROFILES.graphique.needsDisplay, true);
+	assert.equal(PROFILES.graphique.cmd, '/sbin/init');
+	assert.equal(PROFILES.terminal.needsDisplay, false);
+	assert.equal(PROFILES.terminal.cmd, '/bin/bash');
+	assert.notEqual(PROFILES.graphique.cacheId, PROFILES.terminal.cacheId);
+	for (const p of Object.values(PROFILES)) {
+		assert.match(p.diskImageUrl, /^wss:\/\/disks\.webvm\.io\/.+\.ext2$/);
+	}
+});
+
+test('nom de fichier sûr pour l’import et formatage', () => {
+	assert.equal(safeFileName('C:\\dossier\\mon app.deb'), 'mon_app.deb');
+	assert.equal(safeFileName('../../etc/passwd'), 'passwd');
+	assert.equal(safeFileName('...'), 'fichier');
+	assert.equal(formatBytes(1536), '1.5 Ko');
+	assert.equal(formatBytes(null), '—');
+});
